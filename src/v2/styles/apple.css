@@ -138,7 +138,7 @@ main { padding-bottom: 150px; }
 .header-tool:focus-visible { outline: 3px solid var(--tint); outline-offset: 2px; }
 .header-tool:active { transform: scale(.94); }
 .v2-app[data-scrolled] .header-tool { background: rgba(255,255,255,.6); border-color: rgba(255,255,255,.7); -webkit-backdrop-filter: blur(16px) saturate(1.8); backdrop-filter: blur(16px) saturate(1.8); box-shadow: 0 4px 14px rgba(0,0,0,.1); }
-.v2-app[data-scrolled] .header-tools { gap: 8px; }
+.v2-app[data-scrolled] .header-tools { gap: 4px; }
 @media (prefers-color-scheme: dark) { .v2-app[data-scrolled] .header-tool { background: rgba(60,60,64,.6); border-color: rgba(255,255,255,.12); } }
 @media (prefers-reduced-motion: reduce) { .header-tool { transition: none; } }
 .header-dot { position: absolute; top: 9px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: var(--red, #ff3b30); border: 2px solid var(--bg); }
@@ -534,3 +534,6 @@ a.weather-line:focus-visible, .map-out:focus-visible { outline: 2px solid var(--
 .house-grid .house-tile[data-character='mom'] .house-badge, .house-grid .house-tile[data-character='mom'] .house-badge.upcoming { background: #ffa58e; color: #fff; }
 .house-grid .house-tile[data-character='big'] .house-badge, .house-grid .house-tile[data-character='big'] .house-badge.upcoming { background: #d39af5; color: #fff; }
 .house-grid .house-tile[data-character='little'] .house-badge, .house-grid .house-tile[data-character='little'] .house-badge.upcoming { background: #6fcca1; color: #fff; }
+/* 스크롤 전 맨 아이콘끼리 간격 좁히기: 누르는 영역은 44px 유지, 살짝 겹치게 (사용자 요청 2026-12-03) */
+.v2-app:not([data-scrolled]) .header-tools { gap: 0; }
+.v2-app:not([data-scrolled]) .header-tool + .header-tool { margin-left: -6px; }
