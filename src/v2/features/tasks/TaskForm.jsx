@@ -18,7 +18,7 @@ export default function TaskForm({ task, state, updateState, today, onClose, onM
   const [dueDate, setDueDate] = useState(task?.dueDate || '')
   const [time, setTime] = useState(task ? clock(task.time) : '09:00')
   const [end, setEnd] = useState(clock(task?.end))
-  const [allDay, setAllDay] = useState(task ? !clock(task.time) : false) // 새 할 일은 일정처럼 시간 있음으로 시작
+  const [allDay, setAllDay] = useState(task ? !clock(task.time) : true) // 새 할 일은 시간 없음으로 시작 (사용자 요청 2026-12-03)
   const active = state.profiles.filter((profile) => profile.active !== false)
   const dad = active.find((profile) => roleOf(profile) === 'dad') // 치이카와 캐릭터를 골라도 아빠로
   const initial = task ? task.assignees || [task.assignee || 'family'] : [dad?.id || 'family'] // 새 할 일은 아빠 기본
