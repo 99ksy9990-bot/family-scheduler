@@ -78,9 +78,17 @@ export default function Tasks({ editCategories, setEditCategories, onAdd, state,
   const openCount = groups[0][1].length
   const total = openCount + doneToday
   const active = state.profiles.filter((profile) => profile.active !== false)
-  const people = active.map((profile) => [profile, groups[0][1].filter((row) => profilesFor(row).some((p) => p.id === profile.id))]).filter(([, items]) => items.length)
+  // 같은 사람 조합끼리 한 묶음: 혼자 하는 일은 그 사람, 함께 하는 일은 '아빠·엄마' 묶음 하나로 (사용자 요청 2026-12-03)
+  const rank = (p) => { const i = active.findIndex((a) => a.id === p.id); return i < 0 ? 99 : i }
+  const people = [...groups[0][1].reduce((map, row) => {
+    const who = [...profilesFor(row)].sort((a, b) => rank(a) - rank(b))
+    const key = who.map((p) => p.id).join('+')
+    if (!map.has(key)) map.set(key, [who, []])
+    map.get(key)[1].push(row)
+    return map
+  }, new Map()).values()].sort(([a], [b]) => rank(a[0]) - rank(b[0]) || a.length - b.length)
   const renderRow = (row) => <li className="todo-row" key={row.id}>
-        {profilesFor(row).length > 1 ? <span className="todo-cat todo-who"><MemberAvatars item={{ members: profilesFor(row).map((p) => p.id) }} profiles={state.profiles} /></span> : row.done && profilesFor(row).length === 1 && profilesFor(row)[0].id !== 'family' ? <span className="todo-cat todo-who"><CharacterAvatar profile={profilesFor(row)[0]} size={36} expression="done" /></span> : <img className="todo-cat" src={`/icons/kind/${catIcon(row.category)}.png`} alt="" width={30} height={30} />}
+        {row.done && profilesFor(row).length > 1 ? <span className="todo-cat todo-who"><MemberAvatars item={{ members: profilesFor(row).map((p) => p.id) }} profiles={state.profiles} /></span> : row.done && profilesFor(row).length === 1 && profilesFor(row)[0].id !== 'family' ? <span className="todo-cat todo-who"><CharacterAvatar profile={profilesFor(row)[0]} size={36} expression="done" /></span> : <img className="todo-cat" src={`/icons/kind/${catIcon(row.category)}.png`} alt="" width={30} height={30} />}
         <label className="round-check"><input type="checkbox" aria-label={`${row.title} 완료`} checked={row.done} disabled={!canEdit} onChange={() => toggle(row)} /><span aria-hidden="true">{row.done && <Check size={16} />}</span></label>
         <button className="todo-body" onClick={() => { setSelected(row); setNoteText(noteOf(row)); setCelebrating(null); setNoteRow(null) }}><strong className={row.done ? 'task-done' : row.dueDate && row.dueDate < iso(today) ? 'task-late' : ''}>{row.title}</strong><small>{row.done ? [doneDates(row), row.category].filter(Boolean).join(' · ') : [[shortDate(row.occurrenceDate || row.startDate || row.dueDate), row.time].filter(Boolean).join(' '), row.category, row.occurrenceDate ? '반복' : ''].filter(Boolean).join(' · ')}</small>{row.done && noteOf(row) && <small className="todo-note">“{noteOf(row)}”</small>}</button>
       </li>
@@ -92,7 +100,7 @@ export default function Tasks({ editCategories, setEditCategories, onAdd, state,
     <div className="task-chips"><button aria-pressed={category === 'all'} onClick={() => setCategory('all')}>전체</button>{categories.map((name) => <button key={name} aria-pressed={category === name} onClick={() => setCategory(name)}>{name}</button>)}</div>
     {[groups[view]].map(([title, items]) => <div className="task-group" key={title}>
       {!items.length ? <div className="empty-state">{view === 1 ? '아직 끝낸 일이 없어요.' : '할 일이 없어요.'}{view === 0 && onAdd && <button className="empty-add" onClick={onAdd}>할 일 추가</button>}</div>
-        : view === 0 && people.length ? people.map(([profile, list]) => <div key={profile.id} className="task-person" style={{ '--pc': personColor(profile) }}><h3 className="person-group-head"><CharacterAvatar profile={profile} size={44} expression="basic" />{profile.name}<small>{list.length}</small></h3><GroupedList label={`${profile.name} 할 일`}>{list.map(renderRow)}</GroupedList></div>)
+        : view === 0 && people.length ? people.map(([who, list]) => { const name = who.map((p) => p.name).join('·'); return <div key={who.map((p) => p.id).join('+')} className="task-person" style={who.length === 1 ? { '--pc': personColor(who[0]) } : undefined}><h3 className="person-group-head">{who.length === 1 ? <CharacterAvatar profile={who[0]} size={44} expression="basic" /> : <span className="task-group-faces" aria-hidden="true"><MemberAvatars item={{ members: who.map((p) => p.id) }} profiles={state.profiles} /></span>}{name}<small>{list.length}</small></h3><GroupedList label={`${name} 할 일`}>{list.map(renderRow)}</GroupedList></div> })
         : <GroupedList label={title}>{items.map(renderRow)}</GroupedList>}
     </div>)}
 <p className="quiet task-hint">반복 할 일은 오늘부터 이달 말까지 보여요.</p>
