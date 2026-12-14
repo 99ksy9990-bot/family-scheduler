@@ -130,3 +130,4 @@
 .growth-sex { margin: 0; } .growth-sex button { min-height: 32px; min-width: 44px; }
 .growth-peer span { display: block; }
 .member-page .grouped-list + .grouped-list { margin-top: 12px; }
+.growth-change { display: block; }

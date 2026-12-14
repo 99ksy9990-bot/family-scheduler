@@ -13,7 +13,8 @@ test('구성원 화면에서 키·몸무게 기록 추가하고 변화 표시', 
   await page.getByLabel('키(cm)').fill('123.1')
   await page.getByLabel('몸무게(kg)').fill('24.2')
   await page.getByRole('button', { name: '저장', exact: true }).click()
-  await expect(page.getByText('지난번보다 +2.6cm')).toBeVisible()
+  await expect(page.getByText('키 +2.6cm · 몸무게 +1.2kg')).toBeVisible()
+  await expect(page.getByText('26.11.05 · 188일 만에')).toBeVisible()
   await page.clock.runFor(500)
   const growth = await page.evaluate(() => JSON.parse(localStorage.getItem('family-scheduler-profiles-v1'))[0].growth)
   expect(growth).toContainEqual({ date: '2026-11-05', height: 123.1, weight: 24.2 })
@@ -22,10 +23,10 @@ test('구성원 화면에서 키·몸무게 기록 추가하고 변화 표시', 
   if (process.env.SHOT) { await page.locator('.growth-chart').scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollBy(0, 120)); await page.screenshot({ path: process.env.SHOT + '-list.png' }) }
   page.once('dialog', (d) => d.dismiss())
   await page.getByRole('button', { name: '26.11.05 기록 지우기' }).click()
-  await expect(page.getByText('지난번보다 +2.6cm')).toBeVisible() // 취소하면 그대로
+  await expect(page.getByText('키 +2.6cm · 몸무게 +1.2kg')).toBeVisible() // 취소하면 그대로
   page.once('dialog', (d) => d.accept())
   await page.getByRole('button', { name: '26.11.05 기록 지우기' }).click()
-  await expect(page.getByText('지난번보다 +2.6cm')).toHaveCount(0)
+  await expect(page.getByText('키 +2.6cm · 몸무게 +1.2kg')).toHaveCount(0)
 })
 
 test('또래 비교는 공식 성장도표 50백분위와 백분위 위치를 씀', async () => {
