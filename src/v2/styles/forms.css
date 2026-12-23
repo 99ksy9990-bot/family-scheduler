@@ -131,3 +131,4 @@
 .growth-peer span { display: block; }
 .member-page .grouped-list + .grouped-list { margin-top: 12px; }
 .growth-change { display: block; }
+.growth-form input::placeholder { color: var(--label-2); opacity: .6; }
