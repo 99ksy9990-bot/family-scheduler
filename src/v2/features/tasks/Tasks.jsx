@@ -27,6 +27,7 @@ export default function Tasks({ editCategories, setEditCategories, onAdd, state,
   const [message, setMessage] = useState('')
   const [noteRow, setNoteRow] = useState(null) // 끝낸 일에 한마디 남기기
   const [noteText, setNoteText] = useState('')
+  const [buyerId, setBuyerId] = useState(() => { try { return localStorage.getItem('family-scheduler-cart-buyer') || getMe() } catch { return getMe() } }) // 장보기 맡을 사람 (이 폰에 기억)
   const categories = [...new Set([...state.taskCategories, ...state.tasks.map((task) => task.category).filter(Boolean)])]
   const profilesFor = (task) => {
     const ids = assignedMemberIds(task, 'assignees', 'assignee')
@@ -34,7 +35,8 @@ export default function Tasks({ editCategories, setEditCategories, onAdd, state,
     return [...new Set(ids)].map((id) => state.profiles.find((profile) => profile.id === id) || { id, name: '가족' })
   }
   const q = '' // 찾기는 위쪽 검색으로 (중복 삭제)
-  const rows = taskRows(state.tasks, today, category, true).filter((row) => !q || [row.title, row.category].join(' ').toLowerCase().includes(q))
+  // 남은 일은 홈 화면 개수와 같은 셈으로 (놓친 반복 할 일 포함)
+  const rows = [...taskRows(state.tasks, today, category), ...taskRows(state.tasks, today, category, true).filter((row) => row.done)].filter((row) => !q || [row.title, row.category].join(' ').toLowerCase().includes(q))
   useEffect(() => {
     if (!celebrating) return
     const timer = window.setTimeout(() => setCelebrating(null), 5000)
@@ -62,12 +64,15 @@ export default function Tasks({ editCategories, setEditCategories, onAdd, state,
     const set = (on) => updateState((current) => ({ ...current, tasks: skipTask(current.tasks, row.sourceTaskId, row.occurrenceDate, on) }))
     if (set(true)) setUndo({ brief: true, text: `${shortDate(row.occurrenceDate)} 것만 뺐어요.`, restore: () => set(false) })
   }
-  // 장보기 빠르게 넣기: 쉼표로 나눠 여러 개, 누가 사도 되니 가족 전체로
+  // 장보기 빠르게 넣기: 쉼표로 나눠 여러 개, 고른 어른이 맡음
+  const buyers = state.profiles.filter((profile) => profile.active !== false && profile.type !== 'child')
+  const buyer = (buyers.find((profile) => profile.id === buyerId) || buyers[0])?.id || 'family'
+  const pickBuyer = (id) => { setBuyerId(id); try { localStorage.setItem('family-scheduler-cart-buyer', id) } catch { /* 기억 못 해도 이번엔 적용 */ } }
   const cart = categories.find((name) => catIcon(name) === 'cart')
   const quickAdd = (event) => {
     event.preventDefault()
     const form = event.currentTarget
-    const items = splitItems(String(new FormData(form).get('items'))).map((title) => ({ id: crypto.randomUUID(), title, category: cart, assignee: 'family', assignees: ['family'], startDate: iso(today), dueDate: '', time: '', end: '', reminder: 'none', reminders: [], done: false, completedDates: [], skippedDates: [], createdDate: iso(today) }))
+    const items = splitItems(String(new FormData(form).get('items'))).map((title) => ({ id: crypto.randomUUID(), title, category: cart, assignee: buyer, assignees: [buyer], startDate: iso(today), dueDate: '', time: '', end: '', reminder: 'none', reminders: [], done: false, completedDates: [], skippedDates: [], createdDate: iso(today) }))
     if (!items.length || !updateState((current) => ({ ...current, tasks: [...current.tasks, ...items] }))) return
     form.reset()
     const ids = new Set(items.map((item) => item.id))
@@ -119,7 +124,7 @@ export default function Tasks({ editCategories, setEditCategories, onAdd, state,
     <div className="ui-segments task-view" role="group" aria-label="보기">{groups.map(([title, items], i) => <button key={title} type="button" aria-pressed={view === i} onClick={() => { setView(i); setNoteRow(null) }}>{title} {items.length}</button>)}</div>
     {view === 1 && <div className="task-chips" role="group" aria-label="끝낸 기간">{[['', '최근 7일'], [months[0], '이번 달'], [months[1], '지난달']].map(([m, label]) => <button key={label} type="button" aria-pressed={month === m} onClick={() => setMonth(m)}>{label}</button>)}<label className={`task-chip-more${months.slice(2).includes(month) ? ' on' : ''}`}><select aria-label="끝낸 달 고르기" value={months.slice(2).includes(month) ? month : ''} onChange={(event) => setMonth(event.target.value)}><option value="" disabled>더보기</option>{months.slice(2).map((m) => <option key={m} value={m}>{`${m.slice(0, 4) === months[0].slice(0, 4) ? "" : `${m.slice(2, 4)}년 `}${Number(m.slice(5))}월`}</option>)}</select><ChevronDown size={14} aria-hidden="true" /></label></div>}
     <div className="task-chips"><button aria-pressed={category === 'all'} onClick={() => setCategory('all')}>전체</button>{categories.map((name) => <button key={name} aria-pressed={category === name} onClick={() => setCategory(name)}>{name}</button>)}</div>
-    {view === 0 && cart && canEdit && ['all', cart].includes(category) && <form className="quick-add" onSubmit={quickAdd}><img src="/icons/kind/cart.png" alt="" width={26} height={26} /><input name="items" aria-label="장보기 빠르게 넣기" placeholder="장보기: 우유, 계란, 두부" maxLength={300} autoComplete="off" enterKeyHint="done" /><button>넣기</button></form>}
+    {view === 0 && cart && canEdit && ['all', cart].includes(category) && <form className="quick-add" onSubmit={quickAdd}><img src="/icons/kind/cart.png" alt="" width={26} height={26} /><input name="items" aria-label="장보기 빠르게 넣기" placeholder="우유, 계란, 두부" maxLength={300} autoComplete="off" enterKeyHint="done" />{buyers.length > 1 && <label className="quick-who"><select aria-label="장보기 맡을 사람" value={buyer} onChange={(event) => pickBuyer(event.target.value)}>{buyers.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select><ChevronDown size={14} aria-hidden="true" /></label>}<button>넣기</button></form>}
     {[groups[view]].map(([title, items]) => <div className="task-group" key={title}>
       {!items.length ? <div className="empty-state">{view === 1 ? '아직 끝낸 일이 없어요.' : '할 일이 없어요.'}{view === 0 && onAdd && <button className="empty-add" onClick={onAdd}>할 일 추가</button>}</div>
         : view === 0 && people.length ? people.map(([who, list]) => { const name = who.length > 2 && who.length === active.length ? '가족 전체' : who.map((p) => p.name).join('·'); return <div key={who.map((p) => p.id).join('+')} className="task-person" style={who.length === 1 ? { '--pc': personColor(who[0]) } : undefined}><h3 className="person-group-head">{who.length === 1 ? <CharacterAvatar profile={who[0]} size={44} expression="basic" /> : <span className="task-group-faces" aria-hidden="true"><MemberAvatars item={{ members: who.map((p) => p.id) }} profiles={state.profiles} /></span>}{name}<small>{list.length}</small></h3><GroupedList label={`${name} 할 일`}>{list.map(renderRow)}</GroupedList></div> })
