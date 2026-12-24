@@ -12,11 +12,12 @@ test('연차: 8월부터 다음 해 7월까지, 반차 0.5일, 원래 쉬는 날
   expect(leaveSummary(work, '2026-07-01')).toEqual({ year: 2025, total: null, used: 1, left: null })
 })
 
-test('월말에는 반복 할 일이 2주 뒤까지 보임, 쉼표로 나누기', () => {
+test('반복 할 일은 가장 가까운 한 번만(월말에는 2주 뒤까지 찾음), 쉼표로 나누기', () => {
   const task = { id: 'r', title: '분리수거', dueDate: '2026-12-03', recurrence: { frequency: 'weekly' } }
-  const dates = taskRows([task], new Date(2026, 11, 24)).map((row) => row.occurrenceDate)
-  expect(dates).toContain('2027-01-07')
-  expect(dates).not.toContain('2027-01-14')
+  const dates = (completedDates) => taskRows([{ ...task, completedDates }], new Date(2026, 11, 24)).map((row) => row.occurrenceDate)
+  expect(dates(['2026-12-17'])).toEqual(['2026-12-24'])
+  expect(dates(['2026-12-17', '2026-12-24', '2026-12-31'])).toEqual(['2027-01-07'])
+  expect(dates(['2026-12-17', '2026-12-24', '2026-12-31', '2027-01-07'])).toEqual([])
   expect(splitItems(' 우유, 계란,,두부 ,우유')).toEqual(['우유', '계란', '두부'])
 })
 
@@ -47,14 +48,14 @@ test('장보기 빠른 입력·가족 전체 묶음·이번만 빼기', async ({
   await page.getByRole('button', { name: '되돌리기' }).click()
   await expect(family).toHaveCount(0)
   const dad = page.getByRole('list', { name: '아빠 할 일' }).locator('.todo-row')
-  const before = await dad.count()
-  await dad.nth(1).locator('.todo-body').click()
+  await expect(dad).toHaveCount(1)
+  await dad.first().locator('.todo-body').click()
   await shot(page, 'detail')
   await page.getByRole('button', { name: '이번만 빼기' }).click()
-  await expect(dad).toHaveCount(before - 1)
-  await expect(page.getByText('11/12(목) 것만 뺐어요.')).toBeVisible()
+  await expect(dad).toContainText('11/12(목)') // 빼면 그다음 것이 나옴
+  await expect(page.getByText('11/5(목) 것만 뺐어요.')).toBeVisible()
   await page.getByRole('button', { name: '되돌리기' }).click()
-  await expect(dad).toHaveCount(before)
+  await expect(dad).toContainText('11/5(목)')
 })
 
 test('연차 남은 일수와 근무표 한 달 합계', async ({ page }) => {

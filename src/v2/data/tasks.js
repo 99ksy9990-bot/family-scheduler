@@ -22,6 +22,7 @@ export function taskRows(tasks, today, category = 'all', showCompleted = false) 
       if (!task.dueDate || !isRecurrenceStart({ ...task, date: task.dueDate }, date) || task.skippedDates?.includes(key)) continue
       const done = Boolean(task.completedDates?.includes(key))
       if (showCompleted || !done) rows.push({ ...task, id: `${task.id}-${key}`, sourceTaskId: task.id, occurrenceDate: key, dueDate: key, done })
+      if (!showCompleted && !done) break // 남은 일은 가장 가까운 한 번만
     }
     return rows
   }).sort((a, b) => Number(a.done) - Number(b.done) || (a.dueDate || '9999').localeCompare(b.dueDate || '9999') || a.title.localeCompare(b.title, 'ko'))
