@@ -5,7 +5,7 @@ import { Check, ChevronDown } from 'lucide-react'
 import Sheet from '../../components/Sheet'
 import { GroupedList, GroupedRow } from '../../components/GroupedList'
 import { iso } from '../../../lib/dates'
-import { taskRows, toggleTask, renameCategory } from '../../data/tasks'
+import { taskRows, toggleTask, renameCategory, skipTask, splitItems } from '../../data/tasks'
 import { assignedMemberIds } from '../../../lib/legacyState'
 import CharacterAvatar from '../../components/CharacterAvatar'
 import TaskForm from './TaskForm'
@@ -40,6 +40,11 @@ export default function Tasks({ editCategories, setEditCategories, onAdd, state,
     const timer = window.setTimeout(() => setCelebrating(null), 5000)
     return () => window.clearTimeout(timer)
   }, [celebrating])
+  useEffect(() => {
+    if (!undo?.brief) return
+    const timer = window.setTimeout(() => setUndo(null), 6000)
+    return () => window.clearTimeout(timer)
+  }, [undo])
   const noteOf = (row) => { const t = state.tasks.find((x) => x.id === row.sourceTaskId); return (row.occurrenceDate ? t?.doneNotes?.[row.occurrenceDate] : t?.doneNote) || '' }
   // 완료한 사람: 체크한 사람이 기록돼 있으면 그 사람, 없으면 맡은 사람
   // 끝낸 일도 누가 눌렀는지 대신 맡은 사람 얼굴로 (사용자 2026-11-23)
@@ -52,10 +57,26 @@ export default function Tasks({ editCategories, setEditCategories, onAdd, state,
   const toggle = (row) => {
     if (updateState((current) => ({ ...current, tasks: toggleTask(current.tasks, row, today, getMe()) })) && !row.done) { setCelebrating({ ...row, pop: (row.title.length + new Date(today).getDate()) % 8 }); openNote(row) }
   }
+  // 이번만 빼기: 반복은 그대로 두고 그날 것만
+  const skip = (row) => {
+    const set = (on) => updateState((current) => ({ ...current, tasks: skipTask(current.tasks, row.sourceTaskId, row.occurrenceDate, on) }))
+    if (set(true)) setUndo({ brief: true, text: `${shortDate(row.occurrenceDate)} 것만 뺐어요.`, restore: () => set(false) })
+  }
+  // 장보기 빠르게 넣기: 쉼표로 나눠 여러 개, 누가 사도 되니 가족 전체로
+  const cart = categories.find((name) => catIcon(name) === 'cart')
+  const quickAdd = (event) => {
+    event.preventDefault()
+    const form = event.currentTarget
+    const items = splitItems(String(new FormData(form).get('items'))).map((title) => ({ id: crypto.randomUUID(), title, category: cart, assignee: 'family', assignees: ['family'], startDate: iso(today), dueDate: '', time: '', end: '', reminder: 'none', reminders: [], done: false, completedDates: [], skippedDates: [], createdDate: iso(today) }))
+    if (!items.length || !updateState((current) => ({ ...current, tasks: [...current.tasks, ...items] }))) return
+    form.reset()
+    const ids = new Set(items.map((item) => item.id))
+    setUndo({ brief: true, text: `${items.length}개 넣었어요.`, restore: () => updateState((current) => ({ ...current, tasks: current.tasks.filter((task) => !ids.has(task.id)) })) })
+  }
   const remove = (row) => {
     const source = state.tasks.find((task) => task.id === row.sourceTaskId)
     if (!source) return
-    if (updateState((current) => ({ ...current, tasks: current.tasks.filter((task) => task.id !== source.id) }))) setUndo(source)
+    if (updateState((current) => ({ ...current, tasks: current.tasks.filter((task) => task.id !== source.id) }))) setUndo({ text: '할 일을 삭제했어요.', restore: () => updateState((current) => ({ ...current, tasks: [...current.tasks.filter((task) => task.id !== source.id), source] })) })
   }
   const weekAgo = iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 7))
   // 끝낸 일 날짜: 시작일 · 완료일 (같은 날이면 '당일 완료')
@@ -98,20 +119,21 @@ export default function Tasks({ editCategories, setEditCategories, onAdd, state,
     <div className="ui-segments task-view" role="group" aria-label="보기">{groups.map(([title, items], i) => <button key={title} type="button" aria-pressed={view === i} onClick={() => { setView(i); setNoteRow(null) }}>{title} {items.length}</button>)}</div>
     {view === 1 && <div className="task-chips" role="group" aria-label="끝낸 기간">{[['', '최근 7일'], [months[0], '이번 달'], [months[1], '지난달']].map(([m, label]) => <button key={label} type="button" aria-pressed={month === m} onClick={() => setMonth(m)}>{label}</button>)}<label className={`task-chip-more${months.slice(2).includes(month) ? ' on' : ''}`}><select aria-label="끝낸 달 고르기" value={months.slice(2).includes(month) ? month : ''} onChange={(event) => setMonth(event.target.value)}><option value="" disabled>더보기</option>{months.slice(2).map((m) => <option key={m} value={m}>{`${m.slice(0, 4) === months[0].slice(0, 4) ? "" : `${m.slice(2, 4)}년 `}${Number(m.slice(5))}월`}</option>)}</select><ChevronDown size={14} aria-hidden="true" /></label></div>}
     <div className="task-chips"><button aria-pressed={category === 'all'} onClick={() => setCategory('all')}>전체</button>{categories.map((name) => <button key={name} aria-pressed={category === name} onClick={() => setCategory(name)}>{name}</button>)}</div>
+    {view === 0 && cart && canEdit && ['all', cart].includes(category) && <form className="quick-add" onSubmit={quickAdd}><img src="/icons/kind/cart.png" alt="" width={26} height={26} /><input name="items" aria-label="장보기 빠르게 넣기" placeholder="장보기: 우유, 계란, 두부" maxLength={300} autoComplete="off" enterKeyHint="done" /><button>넣기</button></form>}
     {[groups[view]].map(([title, items]) => <div className="task-group" key={title}>
       {!items.length ? <div className="empty-state">{view === 1 ? '아직 끝낸 일이 없어요.' : '할 일이 없어요.'}{view === 0 && onAdd && <button className="empty-add" onClick={onAdd}>할 일 추가</button>}</div>
-        : view === 0 && people.length ? people.map(([who, list]) => { const name = who.map((p) => p.name).join('·'); return <div key={who.map((p) => p.id).join('+')} className="task-person" style={who.length === 1 ? { '--pc': personColor(who[0]) } : undefined}><h3 className="person-group-head">{who.length === 1 ? <CharacterAvatar profile={who[0]} size={44} expression="basic" /> : <span className="task-group-faces" aria-hidden="true"><MemberAvatars item={{ members: who.map((p) => p.id) }} profiles={state.profiles} /></span>}{name}<small>{list.length}</small></h3><GroupedList label={`${name} 할 일`}>{list.map(renderRow)}</GroupedList></div> })
+        : view === 0 && people.length ? people.map(([who, list]) => { const name = who.length > 2 && who.length === active.length ? '가족 전체' : who.map((p) => p.name).join('·'); return <div key={who.map((p) => p.id).join('+')} className="task-person" style={who.length === 1 ? { '--pc': personColor(who[0]) } : undefined}><h3 className="person-group-head">{who.length === 1 ? <CharacterAvatar profile={who[0]} size={44} expression="basic" /> : <span className="task-group-faces" aria-hidden="true"><MemberAvatars item={{ members: who.map((p) => p.id) }} profiles={state.profiles} /></span>}{name}<small>{list.length}</small></h3><GroupedList label={`${name} 할 일`}>{list.map(renderRow)}</GroupedList></div> })
         : <GroupedList label={title}>{items.map(renderRow)}</GroupedList>}
     </div>)}
-<p className="quiet task-hint">반복 할 일은 오늘부터 이달 말까지 보여요.</p>
+<p className="quiet task-hint">반복 할 일은 이달 말까지, 월말에는 2주 뒤까지 보여요.</p>
 {editCategories && <Sheet title="분류 편집" onClose={() => setEditCategories(false)}><div className="settings-content">{categories.map((name) => <form key={name} className="category-form" onSubmit={(event) => { event.preventDefault(); const next = String(new FormData(event.currentTarget).get('name')).trim(); if (!next || (next !== name && categories.includes(next))) { setMessage('다른 분류 이름을 입력해 주세요.'); return }; updateState((current) => renameCategory({ ...current, taskCategories: categories }, name, next)); if (category === name) setCategory(next) }}><input name="name" aria-label={`${name} 분류 이름`} defaultValue={name} required /><button disabled={!canEdit}>이름 저장</button><button type="button" disabled={!canEdit || categories.length < 2} onClick={() => { const rest = categories.filter((value) => value !== name); const used = state.tasks.filter((task) => task.category === name).length; if (used && !window.confirm(`'${name}' 할 일 ${used}개는 '${rest[0]}'(으)로 옮겨요. 삭제할까요?`)) return; updateState((current) => ({ ...current, taskCategories: rest, tasks: current.tasks.map((task) => task.category === name ? { ...task, category: rest[0] } : task) })); if (category === name) setCategory('all') }}>삭제</button></form>)}<form className="category-form" onSubmit={(event) => { event.preventDefault(); const value = String(new FormData(event.currentTarget).get('name')).trim(); if (!value || categories.includes(value)) { setMessage('새 분류 이름을 입력해 주세요.'); return }; updateState((current) => ({ ...current, taskCategories: [...categories, value] })); event.currentTarget.reset() }}><input name="name" aria-label="새 분류" required /><button disabled={!canEdit}>분류 추가</button></form></div></Sheet>}
     {selected && <Sheet title={selected.title} onClose={() => setSelected(null)}><div className="settings-content task-detail">
       <p className="task-detail-meta">{[selected.category, selected.done ? `${profilesFor(selected).map((p) => p.name).join('·')} 완료` : selected.dueDate ? shortDate(selected.dueDate) : '날짜 없음', selected.done ? '' : profilesFor(selected).map((p) => p.name).join('·')].filter(Boolean).join(' · ')}</p>
       {selected.done && <form className="note-card" onSubmit={(e) => { e.preventDefault(); saveNote(selected); setSelected(null) }}><label htmlFor="note-detail">한마디</label><textarea id="note-detail" rows={3} maxLength={100} placeholder="예: 다음 달에 다시 갱신" value={noteText} disabled={!canEdit} onChange={(e) => setNoteText(e.target.value)} /><button type="submit" className="primary-button" disabled={!canEdit}>저장</button></form>}
-      <GroupedList label="할 일 관리"><GroupedRow title="할 일 수정" className="task-detail-edit" onClick={canEdit ? () => { setEditing(state.tasks.find((task) => task.id === selected.sourceTaskId)); setSelected(null) } : undefined} /><GroupedRow title={`할 일 삭제${selected.occurrenceDate ? ' (반복 전체)' : ''}`} className="task-detail-delete" onClick={canEdit ? () => { remove(selected); setSelected(null) } : undefined} /></GroupedList>
+      <GroupedList label="할 일 관리"><GroupedRow title="할 일 수정" className="task-detail-edit" onClick={canEdit ? () => { setEditing(state.tasks.find((task) => task.id === selected.sourceTaskId)); setSelected(null) } : undefined} />{selected.occurrenceDate && !selected.done && <GroupedRow title="이번만 빼기" className="task-detail-edit" onClick={canEdit ? () => { skip(selected); setSelected(null) } : undefined} />}<GroupedRow title={`할 일 삭제${selected.occurrenceDate ? ' (반복 전체)' : ''}`} className="task-detail-delete" onClick={canEdit ? () => { remove(selected); setSelected(null) } : undefined} /></GroupedList>
     </div></Sheet>}
     {celebrating && <div role="status" className="task-celebration">{profilesFor(celebrating).map((profile) => <CharacterAvatar key={profile.id} profile={profile} size={40} expression="done" />)}<img className="friends-pop" src={['/friends/cheer.webp', '/friends/dance.webp', '/friends/stars.webp', '/friends/sing.webp', '/characters/chiikawa_done.webp', '/characters/usagi_sunny.webp', '/characters/siren_sunny.webp', '/characters/knight_done.webp'][celebrating.pop || 0]} alt="" width={48} height={48} />잘했어요! 할 일을 마쳤어요.<button className="celebrate-undo" onClick={() => { updateState((current) => ({ ...current, tasks: toggleTask(current.tasks, celebrating, today) })); setCelebrating(null) }}>되돌리기</button></div>}
-    {undo && <div className="undo-toast" role="status">할 일을 삭제했어요.<button onClick={() => { updateState((current) => ({ ...current, tasks: [...current.tasks.filter((task) => task.id !== undo.id), undo] })); setUndo(null) }}>되돌리기</button><button aria-label="삭제 알림 닫기" onClick={() => setUndo(null)}>닫기</button></div>}
+    {undo && <div className="undo-toast" role="status">{undo.text}<button onClick={() => { undo.restore(); setUndo(null) }}>되돌리기</button><button aria-label="알림 닫기" onClick={() => setUndo(null)}>닫기</button></div>}
     {noteRow && <form className="note-bar note-card" onSubmit={(e) => { e.preventDefault(); saveNote() }}><label htmlFor="note-quick">한마디 남기기</label><textarea id="note-quick" rows={2} maxLength={100} placeholder="예: 다음 달에 다시 갱신" value={noteText} onChange={(e) => setNoteText(e.target.value)} /><div className="note-actions"><button type="button" onClick={() => setNoteRow(null)}>닫기</button><button type="submit" className="primary-button">저장</button></div></form>}
     {message && <p role="status">{message}</p>}
     {editing && <TaskForm task={editing} state={state} updateState={updateState} today={today} onClose={() => { setEditing(null) }} />}

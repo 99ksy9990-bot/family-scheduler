@@ -3,6 +3,8 @@ import { hasRecurrence, isRecurrenceStart } from '../../lib/recurrence'
 
 export function taskRows(tasks, today, category = 'all', showCompleted = false) {
   const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0)
+  const twoWeeks = addDays(today, 14)
+  const last = monthEnd > twoWeeks ? monthEnd : twoWeeks // 월말에도 다음 달 초 할 일이 보이게
   return tasks.flatMap((task) => {
     if (category !== 'all' && task.category !== category) return []
     if (!hasRecurrence(task)) return showCompleted || !task.done ? [{ ...task, sourceTaskId: task.id }] : []
@@ -15,7 +17,7 @@ export function taskRows(tasks, today, category = 'all', showCompleted = false) 
       if (!task.completedDates?.includes(key) && !task.skippedDates?.includes(key)) rows.push({ ...task, id: `${task.id}-${key}`, sourceTaskId: task.id, occurrenceDate: key, dueDate: key, done: false })
       break
     }
-    for (let date = today; date <= monthEnd; date = addDays(date, 1)) {
+    for (let date = today; date <= last; date = addDays(date, 1)) {
       const key = iso(date)
       if (!task.dueDate || !isRecurrenceStart({ ...task, date: task.dueDate }, date) || task.skippedDates?.includes(key)) continue
       const done = Boolean(task.completedDates?.includes(key))
@@ -38,6 +40,12 @@ export function toggleTask(tasks, row, today, by = '') {
     return { ...rest, completedDates: [...dates].sort(), ...(Object.keys(doneBy).length && { doneBy }), ...(Object.keys(doneAt).length && { doneAt }) }
   })
 }
+
+// 반복 할 일에서 그날 것만 빼기·되살리기
+export const skipTask = (tasks, id, key, skip) => tasks.map((task) => task.id !== id ? task : { ...task, skippedDates: [...(task.skippedDates || []).filter((d) => d !== key), ...(skip ? [key] : [])].sort() })
+
+// '우유, 계란, 두부' → ['우유', '계란', '두부']
+export const splitItems = (text) => [...new Set(text.split(/[,，、\n]/).map((v) => v.trim()).filter(Boolean))]
 
 export function renameCategory(state, oldName, newName) {
   if (!newName.trim() || (newName !== oldName && state.taskCategories.includes(newName))) return state

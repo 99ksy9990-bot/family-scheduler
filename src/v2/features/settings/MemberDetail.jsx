@@ -9,6 +9,7 @@ import { DEFAULT_SHIFT_TYPES } from '../../../lib/legacyState'
 import CharacterAvatar, { CHARACTERS, MINI, READY, roleOf } from '../../components/CharacterAvatar'
 import { GroupedList, GroupedRow } from '../../components/GroupedList'
 import { clock } from '../../data/schedule'
+import { leaveSummary, leaveText } from '../../data/leave'
 import Family from './Family'
 import GrowthChart from '../../components/GrowthChart'
 import { birthFromAnniversary, compareToPeers, medianAt } from '../../data/growth'
@@ -89,7 +90,7 @@ export default function MemberDetail({ profile, state, updateState, canEdit, onB
       {mode && <GroupedList label="근무">
       {mode === 'regular' ? <>
       {row('regular', icon(Briefcase, 'work'), '상주 근무', profile.regularWork ? `${profile.regularWork.weekdays.map((d) => DAYS[d]).join('·')} ${profile.regularWork.start}–${profile.regularWork.end}${profile.regularWork.skipHolidays !== false ? ' · 공휴일 쉼' : ''}` : '요일과 시간을 정해요', () => open('regular', '상주 근무'))}
-      {row('leave', icon(CalendarDays, 'green'), '연차·반차', (() => { const n = Object.keys(profile.regularWork.leaves || {}).length; return n ? `${n}일 입력` : '쉬는 날을 달력에서 골라요' })(), () => open('leave', '연차·반차'))}
+      {row('leave', icon(CalendarDays, 'green'), '연차·반차', leaveText(leaveSummary(profile.regularWork, todayKey)), () => open('leave', '연차·반차'))}
       </> : <>
       {row('month', icon(CalendarDays, 'orange'), '교대 근무표', shifts.length ? `${shifts.length}일 입력 · 최근 ${md(shifts[0].date)}` : '날짜를 눌러 D·E·N을 넣어요', () => { if (!canEdit) return; if (!works) updateState((current) => ({ ...current, workSettings: { ...current.workSettings, enabled: true, workerIds: [...new Set([...(current.workSettings.workerIds || []), profile.id])] } })); setEdit({ section: 'month', title: '교대 근무표' }) })}
       {row('types', icon(Briefcase, 'work'), '근무 종류·시간', types.filter((t) => t.id !== 'off').map((t) => `${t.code} ${clock(t.start)}`).join(' · '), () => open('work', '근무 종류·시간'))}

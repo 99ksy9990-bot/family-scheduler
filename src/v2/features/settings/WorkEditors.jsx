@@ -4,6 +4,7 @@ import { addDays, iso } from '../../../lib/dates'
 import { holidaysForYear } from '../../../lib/holidays'
 import { DEFAULT_SHIFT_TYPES } from '../../../lib/legacyState'
 import { LEAVES } from '../../data/schedule'
+import { leaveSummary, leftText } from '../../data/leave'
 import MonthHead from '../../components/MonthHead'
 
 const DAYS = ['일', '월', '화', '수', '목', '금', '토']
@@ -54,9 +55,14 @@ export function ShiftMonthEditor({ profile, state, updateState, canEdit }) {
     setCursor(iso(next))
     if (next.getMonth() !== month.getMonth()) setMonth(new Date(next.getFullYear(), next.getMonth(), 1))
   }
+  // 이 달 근무 합계: 빠진 날이 없는지 확인용
+  const monthDays = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
+  const monthShifts = Array.from({ length: monthDays }, (_, i) => mine.get(iso(addDays(month, i))))
   const code = (id) => id === 'off' ? 'OFF' : types.find((t) => t.id === id)?.code || ''
+  const sums = [...types.map((t) => [code(t.id), monthShifts.filter((s) => s === t.id).length]), ['빈 날', monthShifts.filter((s) => !s).length]].filter(([, n]) => n)
   return <div className="work-editor">
     <MonthHead month={month} onChange={setMonth} />
+    <p className="work-sum" aria-label="이 달 근무 합계">{sums.map(([name, n]) => <span key={name} className={name === '빈 날' ? 'empty' : undefined}>{name} <b>{n}</b></span>)}</p>
     <div className="shift-grid" onTouchStart={swipeStart} onTouchEnd={swipeEnd}>
       {DAYS.map((d) => <span key={d} className="shift-wd">{d}</span>)}
       {cells.map((d) => { const key = iso(d); const s = mine.get(key); return <button type="button" key={key} className={`shift-cell${d.getMonth() !== month.getMonth() ? ' other' : ''}${d.getDay() === 0 || holidays.has(key) ? ' sun' : ''}`} data-shift={s || ''} data-today={key === iso(new Date()) || undefined} aria-label={`${d.getMonth() + 1}월 ${d.getDate()}일 ${s ? code(s) : '비어 있음'}`} aria-current={key === cursor ? 'date' : undefined} onClick={() => setCursor(key)}><span>{d.getDate()}</span><b>{s ? code(s) : ''}</b></button> })}
@@ -78,6 +84,8 @@ export function LeaveMonthEditor({ profile, canEdit, onSave }) {
   const weeks = Math.ceil((month.getDay() + new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()) / 7)
   const cells = Array.from({ length: weeks * 7 }, (_, i) => addDays(start, i))
   const holidays = holidaysForYear(month.getFullYear())
+  const leave = leaveSummary(profile.regularWork, iso(month)) // 보고 있는 달이 속한 기간
+  const saveTotal = (value) => { const n = Number(value); if (value !== '' && n >= 0 && n <= 60) onSave({ ...profile.regularWork, leaveTotals: { ...profile.regularWork.leaveTotals, [leave.year]: n } }) }
   const paint = (date) => {
     if (!canEdit) return
     const key = iso(date)
@@ -86,6 +94,7 @@ export function LeaveMonthEditor({ profile, canEdit, onSave }) {
     onSave({ ...profile.regularWork, leaves: next })
   }
   return <div className="work-editor">
+    <div className="leave-sum"><div><strong>{leftText(leave) || `${leave.used}일 사용`}</strong>{leave.total !== null && <small>{leave.used}일 사용 (예정 포함)</small>}<small>{String(leave.year).slice(2)}년 8월 ~ {String(leave.year + 1).slice(2)}년 7월</small></div><label>총<input key={leave.year} type="number" inputMode="decimal" step="0.5" min="0" max="60" aria-label="총 연차 일수" defaultValue={leave.total ?? ''} disabled={!canEdit} onChange={(e) => saveTotal(e.target.value)} />일</label></div>
     <div className="shift-brush" role="group" aria-label="휴가 종류">{Object.entries(LEAVES).map(([id, t]) => <button type="button" key={id} data-shift="off" aria-pressed={brush === id} onClick={() => setBrush(id)}><b>{t.code}</b><small>{t.off}</small></button>)}</div>
     <p className="quiet">종류를 고르고 날짜를 누르세요. 같은 날을 다시 누르면 지워져요.</p>
     <MonthHead month={month} onChange={setMonth} />
